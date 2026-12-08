@@ -53,7 +53,7 @@ impl std::fmt::Debug for ExecuteContext {
 
 /// 可并发复用的异步脚本执行器。
 ///
-/// QuickJS 对象不能共享，但 Arc<ScriptRunner> 可以
+/// QuickJS 对象不能共享，但 `Arc<ScriptRunner>` 可以
 pub struct ScriptRunner {
     config: RuntimeConfig,
     executor: Executor,

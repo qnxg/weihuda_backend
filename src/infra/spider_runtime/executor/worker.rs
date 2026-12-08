@@ -2,8 +2,8 @@
 
 use super::{Job, JobKind, js};
 use crate::infra::spider_runtime::{
-    RuntimeError, RuntimeErrorKind, host::http::transport::Transport,
-    session::ExecutionSession,
+    RuntimeError, RuntimeErrorKind,
+    session::{ExecutionSession, HttpResources},
 };
 use std::{sync::Arc, time::Instant};
 use tokio::sync::{Mutex, OwnedSemaphorePermit, Semaphore, mpsc};
@@ -15,8 +15,7 @@ pub(super) fn run(
     runtime: tokio::runtime::Runtime,
     receiver: SharedReceiver,
     active: Arc<Semaphore>,
-    global_http: Arc<Semaphore>,
-    transport: Arc<dyn Transport>,
+    http: HttpResources,
     shutdown: CancellationToken,
 ) {
     let local = tokio::task::LocalSet::new();
@@ -34,11 +33,10 @@ pub(super) fn run(
             let Some(job) = job else {
                 return;
             };
-            let transport = Arc::clone(&transport);
-            let global_http = Arc::clone(&global_http);
+            let http = http.clone();
             tokio::task::spawn_local(async move {
                 let _permit = permit;
-                run_job(job, transport, global_http).await;
+                run_job(job, http).await;
             });
         }
     });
@@ -58,11 +56,7 @@ async fn acquire_active(
     }
 }
 
-async fn run_job(
-    job: Job,
-    transport: Arc<dyn Transport>,
-    global_http: Arc<Semaphore>,
-) {
+async fn run_job(job: Job, http: HttpResources) {
     let Job {
         script,
         kind,
@@ -103,8 +97,7 @@ async fn run_job(
                             context.policy,
                             context.cookie,
                             limits,
-                            transport,
-                            global_http,
+                            http,
                             job_cancellation.clone(),
                             job_termination.clone(),
                             deadline,

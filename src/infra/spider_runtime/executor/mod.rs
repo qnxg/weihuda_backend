@@ -2,7 +2,8 @@
 
 use super::{
     ExecuteContext, ExecutionLimits, Script,
-    host::http::transport::Transport, session::Termination,
+    host::http::transport::Transport,
+    session::{HttpResources, Termination},
 };
 use crate::infra::spider_runtime::{RuntimeError, RuntimeErrorKind};
 use std::{sync::Arc, thread::JoinHandle, time::Instant};
@@ -57,15 +58,14 @@ impl Executor {
         let (sender, receiver) = mpsc::channel(queue_capacity);
         let receiver = Arc::new(Mutex::new(receiver));
         let active = Arc::new(Semaphore::new(max_active_scripts));
-        let global_http =
-            Arc::new(Semaphore::new(max_concurrent_requests));
+        let http =
+            HttpResources::new(transport, max_concurrent_requests);
         let shutdown = CancellationToken::new();
         let mut workers = Vec::with_capacity(worker_count);
         for (index, runtime) in runtimes.into_iter().enumerate() {
             let receiver = Arc::clone(&receiver);
             let active = Arc::clone(&active);
-            let global_http = Arc::clone(&global_http);
-            let transport = Arc::clone(&transport);
+            let http = http.clone();
             let worker_shutdown = shutdown.clone();
             let spawn = std::thread::Builder::new()
                 .name(format!("spider-runtime-{index}"))
@@ -74,8 +74,7 @@ impl Executor {
                         runtime,
                         receiver,
                         active,
-                        global_http,
-                        transport,
+                        http,
                         worker_shutdown,
                     );
                 });

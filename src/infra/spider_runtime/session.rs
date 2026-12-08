@@ -14,6 +14,27 @@ use std::{
 use tokio::sync::Semaphore;
 use tokio_util::sync::CancellationToken;
 
+/// runner 共享的 HTTP 资源
+#[derive(Clone)]
+pub(crate) struct HttpResources {
+    pub transport: Arc<dyn Transport>,
+    pub global_http: Arc<Semaphore>,
+}
+
+impl HttpResources {
+    pub fn new(
+        transport: Arc<dyn Transport>,
+        max_concurrent_requests: usize,
+    ) -> Self {
+        Self {
+            transport,
+            global_http: Arc::new(Semaphore::new(
+                max_concurrent_requests,
+            )),
+        }
+    }
+}
+
 /// 一次脚本执行的状态
 pub(crate) struct ExecutionSession {
     pub policy: ExecutionPolicy,
@@ -34,8 +55,7 @@ impl ExecutionSession {
         policy: ExecutionPolicy,
         cookie: Option<String>,
         limits: ExecutionLimits,
-        transport: Arc<dyn Transport>,
-        global_http: Arc<Semaphore>,
+        http: HttpResources,
         cancellation: CancellationToken,
         termination: Termination,
         deadline: Instant,
@@ -47,8 +67,8 @@ impl ExecutionSession {
             policy,
             cookie,
             limits,
-            transport,
-            global_http,
+            transport: http.transport,
+            global_http: http.global_http,
             cancellation,
             termination,
             deadline,
